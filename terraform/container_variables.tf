@@ -20,6 +20,17 @@ variable "container_parent_image" {
   default     = "public.ecr.aws/ubuntu/ubuntu:24.04"
 }
 
+variable "container_platform_override" {
+  description = "Platform override (Linux or Windows). Required when parent_image is an ECR Public, private ECR, or Docker Hub image; automatically ignored for Image Builder managed ARNs."
+  type        = string
+  default     = "Linux"
+
+  validation {
+    condition     = contains(["Linux", "Windows"], var.container_platform_override)
+    error_message = "container_platform_override must be either \"Linux\" or \"Windows\"."
+  }
+}
+
 variable "container_repository_name" {
   description = "Name of the Amazon ECR repository for golden container images"
   type        = string

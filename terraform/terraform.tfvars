@@ -16,6 +16,7 @@ ami_recycle_bin_retention_days = 14    # Days to retain deleted AMIs in AWS Recy
 enable_container_recipe        = true
 container_recipe_version       = "1.0.0"
 container_parent_image         = "public.ecr.aws/ubuntu/ubuntu:24.04"
+container_platform_override    = "Linux"
 container_repository_name      = "golden-container"
 container_image_tag_mutability = "MUTABLE"
 enable_container_pipeline      = true

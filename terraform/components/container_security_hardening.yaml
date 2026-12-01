@@ -18,8 +18,8 @@ phases:
         action: ExecuteBash
         inputs:
           commands:
-            - groupadd -g 10001 appuser
-            - useradd -u 10001 -g appuser -s /bin/bash -m -d /home/appuser appuser
+            - getent group appuser >/dev/null || groupadd -g 10001 appuser
+            - id appuser >/dev/null 2>&1 || useradd -u 10001 -g appuser -s /bin/bash -m -d /home/appuser appuser
             - chmod 750 /home/appuser
 
       - name: RestrictPermissionsAndSanitize
@@ -33,7 +33,7 @@ phases:
             # Clean package manager cache and lists to minimize image size and attack surface
             - apt-get autoremove -y
             - apt-get clean
-            - rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /var/cache/* /root/.bash_history
+            - rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /var/cache/apt/archives/* /root/.bash_history
 
   - name: validate
     steps:

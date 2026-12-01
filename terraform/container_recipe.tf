@@ -133,12 +133,14 @@ resource "aws_imagebuilder_component" "container_security_hardening" {
 
 # ── 6. EC2 Image Builder Container Recipe ───────────────────────────────────────
 resource "aws_imagebuilder_container_recipe" "golden_container" {
-  count          = var.enable_container_recipe ? 1 : 0
-  name           = "golden-container-recipe"
-  version        = var.container_recipe_version
-  container_type = "DOCKER"
-  parent_image   = var.container_parent_image
-  description    = "CIS-aligned production-grade container recipe based on Ubuntu 24.04"
+  count             = var.enable_container_recipe ? 1 : 0
+  name              = "golden-container-recipe"
+  version           = var.container_recipe_version
+  container_type    = "DOCKER"
+  parent_image      = var.container_parent_image
+  platform_override = startswith(var.container_parent_image, "arn:aws:imagebuilder:") ? null : var.container_platform_override
+  kms_key_id        = module.ami_encryption.arn
+  description       = "CIS-aligned production-grade container recipe based on Ubuntu 24.04"
 
   target_repository {
     service         = "ECR"
@@ -151,6 +153,7 @@ resource "aws_imagebuilder_container_recipe" "golden_container" {
 
   dockerfile_template_data = <<-EOF
     FROM {{{ imagebuilder:parentImage }}}
+    USER root
     LABEL maintainer="Cloud Infrastructure Engineering"
     LABEL org.opencontainers.image.title="Hardened Base Container"
     LABEL org.opencontainers.image.vendor="Enterprise Security"
@@ -183,10 +186,13 @@ resource "aws_imagebuilder_distribution_configuration" "container_distribution" 
         service         = "ECR"
         repository_name = aws_ecr_repository.golden_container[0].name
       }
-      container_tags = [
-        "latest",
-        "{{ buildVersion }}"
-      ]
+      container_tags = concat(
+        var.container_image_tag_mutability == "MUTABLE" ? ["latest"] : [],
+        [
+          "v{{ imagebuilder:imageVersion }}-build-{{ imagebuilder:buildVersion }}",
+          "{{ imagebuilder:buildDate:yyyyMMdd }}"
+        ]
+      )
     }
   }
 
@@ -214,9 +220,30 @@ resource "aws_imagebuilder_image_pipeline" "golden_container" {
   enhanced_image_metadata_enabled = true
   status                          = "ENABLED"
 
+  dynamic "image_scanning_configuration" {
+    for_each = var.enable_inspector ? [1] : []
+    content {
+      image_scanning_enabled = true
+      ecr_configuration {
+        repository_name = aws_ecr_repository.golden_container[0].name
+        container_tags  = ["scanning-{{ imagebuilder:buildVersion }}"]
+      }
+    }
+  }
+
+  image_tests_configuration {
+    image_tests_enabled = true
+    timeout_minutes     = 60
+  }
+
   tags = {
     Name      = "golden-container-pipeline"
     ManagedBy = "terraform"
     Project   = var.project
   }
+
+  depends_on = [
+    aws_iam_role_policy_attachment.image_builder_ecr,
+    aws_ecr_repository_policy.golden_container
+  ]
 }
